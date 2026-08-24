@@ -31,6 +31,17 @@ fi
 if [ -z "$BROWSER" ]; then
     if [ -d "$HOME/.mozilla/firefox" ]; then
         BROWSER="firefox"
+    elif [ -d "$HOME/.config/zen" ] && ls "$HOME"/.config/zen/*/cookies.sqlite >/dev/null 2>&1; then
+        # Zen browser is Firefox-based but stores profiles in ~/.config/zen,
+        # which yt-dlp's --cookies-from-browser firefox cannot find.
+        # Expose the Zen profile store at the standard Firefox path.
+        mkdir -p "$HOME/.mozilla/firefox"
+        ln -sfn "$HOME/.config/zen/profiles.ini" "$HOME/.mozilla/firefox/profiles.ini" 2>/dev/null || true
+        for profile_dir in "$HOME"/.config/zen/*/; do
+            [ -f "${profile_dir}cookies.sqlite" ] || continue
+            ln -sfn "$profile_dir" "$HOME/.mozilla/firefox/$(basename "$profile_dir")" 2>/dev/null || true
+        done
+        BROWSER="firefox"
     elif [ -d "$HOME/.config/google-chrome" ]; then
         BROWSER="chrome"
     elif [ -d "$HOME/.config/chromium" ]; then
