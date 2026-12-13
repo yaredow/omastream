@@ -11,9 +11,23 @@ if [ -x "$SCRIPT_DIR/detect-browser.sh" ]; then
     BROWSER="$("$SCRIPT_DIR"/detect-browser.sh || true)"
 fi
 
-args=(yt-dlp --extractor-args "youtube:player_client=web_embedded,android,mweb")
-if [ -n "$BROWSER" ]; then
-    args+=(--cookies-from-browser "$BROWSER")
+base_args=(yt-dlp --extractor-args "youtube:player_client=web_embedded,android,mweb")
+
+if [ -z "$BROWSER" ]; then
+    exec "${base_args[@]}" "$@"
 fi
 
-exec "${args[@]}" "$@"
+err_file="$(mktemp)"
+trap 'rm -f "$err_file"' EXIT
+
+if "${base_args[@]}" "$@" 2>"$err_file"; then
+    cat "$err_file" >&2
+    exit 0
+fi
+
+if "${base_args[@]}" --cookies-from-browser "$BROWSER" "$@"; then
+    exit 0
+fi
+
+cat "$err_file" >&2
+exit 1

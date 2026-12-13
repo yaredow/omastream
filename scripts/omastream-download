@@ -59,8 +59,7 @@ def main():
         "--no-playlist",
         "--extractor-args", "youtube:player_client=web_embedded,android,mweb",
     ]
-    if browser:
-        cmd.extend(["--cookies-from-browser", browser])
+    # Run cookieless first; retry with --cookies-from-browser only if yt-dlp fails
     
     cmd.extend([
         "-P", dest_dir,
@@ -196,6 +195,37 @@ def main():
     if cancelled:
         emit("status", jobId=job_id, state="cancelled")
         sys.exit(130)
+    if proc.returncode != 0 and browser and not cancelled:
+        cookie_cmd = list(cmd)
+        cookie_cmd.insert(1, browser)
+        cookie_cmd.insert(1, "--cookies-from-browser")
+        stderr_lines.clear()
+        try:
+            proc = subprocess.Popen(
+                cookie_cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+                preexec_fn=os.setsid
+            )
+            stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
+            stderr_thread.start()
+            while True:
+                line = proc.stdout.readline()
+                if not line and proc.poll() is not None:
+                    break
+                line = line.strip()
+                if not line or line.startswith("OMAPROGRESS:"):
+                    continue
+                m = dest_pattern.search(line) or dest_pattern2.search(line)
+                if m:
+                    completed_path = m.group(1).strip()
+            proc.wait()
+            stderr_thread.join(timeout=1)
+        except Exception:
+            pass
+
     if proc.returncode == 0:
         emit("completed", jobId=job_id, path=completed_path or dest_dir)
         sys.exit(0)
